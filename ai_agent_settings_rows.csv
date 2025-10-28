@@ -1,0 +1,4 @@
+id,created_at,updated_at,welcome_message,speaking_style,holiday_messages,user_id
+a571c639-8350-48f8-8345-6b74d4671f16,2025-10-15 19:20:55.071878+00,2025-10-15 19:22:44.833402+00,Welcome! How can I help you today?,"[""Profissional"",""Amigável""]",[],649ec356-5ace-46ab-bb68-493089ccbcf1
+e6f0f710-04c1-494f-991f-8328ca000d63,2025-10-14 20:04:38.31594+00,2025-10-14 20:04:38.31594+00,Welcome! How can I help you today?,"[""educado"",""engracado"",""formal""]",[],de752321-75e4-4ed6-978f-900276cf3d1d
+ed19333a-fcb3-4ff9-aa54-273c7838ff62,2025-06-23 17:03:29.993391+00,2025-09-15 21:08:04.591004+00,"Bem-Vindo ao Hotel Céu Azul, como posso ajudar?","[""Polite"",""Friendly"",""Casual"",""To the point""]","[{""id"":""j557gc94je"",""active"":true,""holiday"":""Férias de Verão"",""message"":""A gente está com uma promoção ótima por conta das Férias de Verão, você gostaria de saber mais sobre isso?""}]",6304b804-453e-4614-be20-aac62a08647d

@@ -1,0 +1,15 @@
+id,created_at,updated_at,name,address,phone,email,description,check_in_time,check_out_time,amenities,languages,user_id
+5d1feb1f-4ca0-4a38-a96e-9ecb4a4f3aee,2025-10-15 16:54:25.672193+00,2025-10-15 16:54:25.672193+00,Pousada Recanto das Árvores,"Rua Bugaloo, nº 3 - Alto de Búzios, Armação dos Búzios - RJ - 28952-180",,,"🌺 Pousada Recanto das Árvores – Seu Refúgio em Búzios
+
+A Pousada Recanto das Árvores é o destino perfeito para quem busca tranquilidade, conforto e o verdadeiro clima de Búzios. Cercada por um belo jardim tropical e próxima das principais praias e do centro, a pousada combina o charme rústico com o aconchego de um lar.
+
+Aqui, cada detalhe foi pensado para oferecer uma experiência única: quartos confortáveis com varanda, ar-condicionado e banheiro privativo, além de uma piscina rodeada por áreas de descanso, onde o som dos pássaros e o balanço das árvores criam o cenário ideal para relaxar.",14:00:00,11:00:00,"[""WiFi"",""Pet Friendly"",""Piscina"",""Estacionamento""]","[""Português"",""Espanhol""]",649ec356-5ace-46ab-bb68-493089ccbcf1
+af0ce63b-0377-4003-8443-c1fe058bccaa,2025-09-24 16:59:59.302266+00,2025-09-24 16:59:59.302266+00,Hotel Pousada Recanto Das Arvores Búzios,"Rua Bugaloo 3, Alto De Buzios, Búzios, Brasil",0831662607,pousadarecanto@gmail.com,"O Hotel Pousada Recanto Das Arvores consiste de 6 quartos e fica a aproximadamente 10 minutos a pé da Igreja de Sant'Anna.
+
+Os hóspedes vão gostar da proximidade da Praia da Ferradura, que está a aproximadamente 25 minutos de distância a pé. O hotel está localizado a uma curta distância a pé da Reserva Serra das Emerências no bairro Alto de Búzios. O hotel está localizado a 10 km do aeroporto de Buzios e a uma distância aproximada de 5 minutes a pé da paragem Trevo da Barbuda.
+
+As comodidades dos quartos incluem varanda, TV de tela plana com canais via satélite e controle de temperatura. As casas de banho são equipadas com casa de banho separada e chuveiro, bem como confortos como secador de cabelo e lençóis de banho.
+
+Tem alguns restaurantes, incluindo Bar Do Gordo Porto Da Barra e Da Vinci Pizzaria, que oferecem refeições da cozinha sulamericana a 6 minutos a pé.",13:00:00,23:00:00,"[""WiFi"",""Parking"",""Swimming Pool"",""Pet Friendly""]",[],de752321-75e4-4ed6-978f-900276cf3d1d
+ed19333a-fcb3-4ff9-aa54-273c7838ff62,2025-06-23 17:01:03.79096+00,2025-06-23 17:20:29.087829+00,Céu Azul,"Rua João Alerquino, No.312, Bairro da Terra, Búzios, Rio de Janeiro",+55 021 87652-7652,ceuazul@gmail.com,O hotel Céu Azul é perfeito para voce que quer relaxar e aproveitar do melhor que Búzios tem a oferecer.,14:00:00,11:00:00,"[""Restaurant"",""Spa"",""Parking"",""Gym"",""Swimming Pool"",""WiFi"",""Bar""]","[""Português""]",6304b804-453e-4614-be20-aac62a08647d
+ef34c371-1cb7-4f94-b955-16b1e637e594,2025-10-22 09:10:18.699073+00,2025-10-22 09:10:18.699073+00,ceu azul,"Rua 4, Jardim, São Paulo",123331231,bookerasap@gmail.com,pousada,14:00:00,11:00:00,"[""Restaurant"",""Pet Friendly"",""Gym"",""WiFi"",""Smoking Lounge""]","[""English"",""Portuguese""]",9cabcd4a-2f5d-45e7-b939-f9d45e99ad5a

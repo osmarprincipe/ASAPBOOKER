@@ -1,0 +1,3 @@
+id,created_at,updated_at,name,email,phone,address,user_id,status,invoice_link
+716b4cc6-ec13-4717-b264-3a96dedaa468,2025-10-14 19:49:54.037931+00,2025-10-21 09:02:08.547252+00,Osmar Principe,osmarprincipe98@gmail.com,(21) 97277-7723.,,de752321-75e4-4ed6-978f-900276cf3d1d,new,https://pay.stripe.com/invoice/acct_1RPVKiHCIyZ3dSao/test_YWNjdF8xUlBWS2lIQ0l5WjNkU2FvLF9USDlsY0hiUU45amNuczJyWFY4NHE3RVpuVDJBdk4yLDE1MTU3ODEyOA0200F0bKYlyN/pdf?s=ap
+90dfac50-5bb9-4b1a-91e6-eaee36d3ae27,2025-10-22 09:08:50.756547+00,2025-10-22 09:08:50.756547+00,Ryan Garcia,ryan@gmail.com,0987765432,Rua 2,9cabcd4a-2f5d-45e7-b939-f9d45e99ad5a,new,

@@ -1,0 +1,1669 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "Dados Clientes",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "Telefone",
+              "condition": "eq",
+              "keyValue": "={{ $json.receiver_phone }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        832,
+        0
+      ],
+      "id": "e6134e4e-b35d-4481-8839-500deb4a27dc",
+      "name": "Identificar Cliente",
+      "credentials": {
+        "supabaseApi": {
+          "id": "C89RKlYneqJ50aWb",
+          "name": "Supabase account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "Historico",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "numero recebido",
+              "condition": "eq",
+              "keyValue": "={{ $('Code in JavaScript').item.json.receiver_phone }}"
+            },
+            {
+              "keyName": "Numero enviado",
+              "condition": "eq",
+              "keyValue": "={{ $('Code in JavaScript').item.json.sender_phone }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "d959dd48-0dc1-496b-b567-4d50658c1995",
+      "name": "Extrair historico de conversas",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "C89RKlYneqJ50aWb",
+          "name": "Supabase account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7064dcd8-f851-42f9-8d3b-e1430c3c92ca",
+              "name": "text",
+              "value": "={{ $json.body.payload.body }}",
+              "type": "string"
+            },
+            {
+              "id": "15df9d53-dc39-42ed-8cb2-14819232b420",
+              "name": "sender_phone",
+              "value": "={{ $json.body.payload.from }}",
+              "type": "string"
+            },
+            {
+              "id": "d4379f03-320d-43ef-b572-c8126bddf395",
+              "name": "receiver_phone",
+              "value": "={{ $json.body.me.id }}",
+              "type": "string"
+            },
+            {
+              "id": "b189d43d-d43e-4439-abf0-454e6ebbb630",
+              "name": "session",
+              "value": "={{ $json.body.session }}",
+              "type": "string"
+            },
+            {
+              "id": "dfe6318e-ac19-4076-bedb-f29457bec081",
+              "name": "payload",
+              "value": "={{ $json.body.payload.id }}",
+              "type": "string"
+            },
+            {
+              "id": "7b85913b-5c5b-42be-b7e1-4310acad5c89",
+              "name": "event",
+              "value": "={{ $json.body.event }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "id": "43f33017-1f91-4a50-b28c-7880a31773cb",
+      "name": "Formatar dados recebidos"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== Variáveis iniciais ======\nconst variaveis = {\n  checkin_date: null,\n  checkout_date: null,\n  n_guests: null,\n  diarias: null,\n  price: null,\n  room_type_wanted: null,\n  guest_name: null,\n  guest_email: null,\n  guest_phone: null,\n};\n\n// ====== Linhas vindas do Supabase ======\nconst rows = $input.all().map(item => item.json);\nconst idd = $input.first().json.id\n// ====== Formata histórico no estilo \"Cliente: ...\" / \"IA: ...\" ======\nconst historico = rows.flatMap(r => {\n  const arr = [];\n  if (r[\"mensagem recebida\"]) {\n    arr.push(`Cliente: ${r[\"mensagem recebida\"]} | ${r.timestamp ?? \"\"}`);\n  }\n  if (r[\"mensagem enviada\"]) {\n    arr.push(`IA: ${r[\"mensagem enviada\"]} | ${r.timestamp ?? \"\"}`);\n  }\n  return arr;\n});\n\n// ====== Helpers ======\nfunction calcDiarias(ci, co) {\n  try {\n    if (!ci || !co) return null;\n    const [d1, m1, y1] = ci.split(/[\\/-]/);\n    const [d2, m2, y2] = co.split(/[\\/-]/);\n    const inDate  = new Date(`${y1}-${m1}-${d1}`);\n    const outDate = new Date(`${y2}-${m2}-${d2}`);\n    const diff = Math.round((outDate - inDate) / 86400000);\n    return diff > 0 ? diff : null;\n  } catch { return null; }\n}\n\n// Regex (aceitam continuação depois da confirmação)\nconst reDatasPessoas = /^Ok,\\s*viagem\\s*de\\s*(\\d{1,2}[\\/-]\\d{1,2}[\\/-]\\d{4})\\s*a\\s*(\\d{1,2}[\\/-]\\d{1,2}[\\/-]\\d{4})\\s*para\\s*(\\d{1,2})\\s*confirmada(?=[.!?\\s]|$)/i;\nconst reQuarto        = /^(.+?)\\s+confirmado(?=[.!?\\s]|$)/i;\nconst rePessoais      = /^Dados\\s+confirmados:\\s*Nome\\s+(.+?),\\s*Email\\s+([A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}),\\s*Telefone\\s+([+()\\d\\s.-]+)(?=[.!?\\s]|$)/i;\n\n// ====== Varredura do fim para o começo (última → primeira) ======\n// Sem 'break': seguimos procurando para preencher TODOS os campos que faltam.\nfor (let i = historico.length - 1; i >= 0; i--) {\n  const linha = historico[i];\n  if (!linha.startsWith(\"IA:\")) continue;\n\n  const textoIA = linha.replace(/^IA:\\s*/, \"\").split(\"|\")[0].trim();\n\n  // 1) Datas + pessoas\n  if (variaveis.checkin_date === null || variaveis.checkout_date === null || variaveis.n_guests === null) {\n    const m = textoIA.match(reDatasPessoas);\n    if (m) {\n      variaveis.checkin_date  = variaveis.checkin_date  ?? m[1];\n      variaveis.checkout_date = variaveis.checkout_date ?? m[2];\n      variaveis.n_guests      = variaveis.n_guests      ?? parseInt(m[3], 10);\n      // diárias recalculadas mais abaixo também\n    }\n  }\n\n  // 2) Tipo de quarto\n  if (variaveis.room_type_wanted === null) {\n    const m = textoIA.match(reQuarto);\n    if (m) {\n      variaveis.room_type_wanted = m[1].trim();\n    }\n  }\n\n  // 3) Dados pessoais\n  if (variaveis.guest_name === null || variaveis.guest_email === null || variaveis.guest_phone === null) {\n    const m = textoIA.match(rePessoais);\n    if (m) {\n      variaveis.guest_name  = variaveis.guest_name  ?? m[1].trim();\n      variaveis.guest_email = variaveis.guest_email ?? m[2];\n      variaveis.guest_phone = variaveis.guest_phone ?? m[3].trim();\n    }\n  }\n}\n\n// Recalcula diárias se já temos as duas datas\nif (variaveis.diarias == null && variaveis.checkin_date && variaveis.checkout_date) {\n  variaveis.diarias = calcDiarias(variaveis.checkin_date, variaveis.checkout_date);\n}\n\n// ====== Monta saída final ======\nconst out = {\n  ID: $('Identificar Cliente').first().json.ID ?? null,\n  text: $('Formatar dados recebidos').first().json.text ?? null,\n  sender_phone:$('Code in JavaScript').first().json.sender_phone ?? null,\n  receiver_phone: $('Code in JavaScript').first().json.receiver_phone ?? null,\n  id: idd,\n\n  historico,\n\n  checkin_date: variaveis.checkin_date,\n  checkout_date: variaveis.checkout_date,\n  n_guests: variaveis.n_guests,\n  diarias: variaveis.diarias,\n  price: variaveis.price,\n  room_type_wanted: variaveis.room_type_wanted,\n  guest_name: variaveis.guest_name,\n  guest_email: variaveis.guest_email,\n  guest_phone: variaveis.guest_phone,\n};\n\nreturn [{ json: out }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        0
+      ],
+      "id": "b3b692f2-eda1-4953-bdd8-8be8269dd8b3",
+      "name": "Definir caminho"
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "output": "={{\n(() => {\n  const v = $json.variaveis || {};\n  const filled = (x) => x !== null && x !== undefined && x !== '';\n\n  const hasCkIn   = $json.checkin_date;\n  const hasCkOut  = $json.checkout_date;\n  const hasGuests = $json.n_guests;\n  const hasDias   = $json.diarias;\n  const hasPrice  = $json.price;\n  const hasRoom   = $json.room_type_wanted;\n  const hasName   = $json.guest_name;\n  const hasEmail  = $json.guest_email;\n  const hasPhone  =$json.guest_phone;\n\n  // 0) todos vazios\n  const allEmpty = !hasCkIn && !hasCkOut && !hasGuests && !hasDias && !hasPrice && !hasRoom && !hasName && !hasEmail && !hasPhone;\n  if (allEmpty) return 0;\n\n  // 3) base + quarto + dados do hóspede\n  if (hasCkIn && hasCkOut && hasGuests && hasDias &&  hasRoom && hasName && hasEmail && hasPhone) return 3;\n\n  // 2) base + quarto (falta algum dado do hóspede)\n  if (hasCkIn && hasCkOut && hasGuests && hasDias && hasRoom) return 2;\n\n  // 1) base (checkin, checkout, n_guests, diarias)\n  if (hasCkIn && hasCkOut && hasGuests && hasDias) return 1;\n\n  // 0) qualquer outro caso parcial cai em 0\n  return 0;\n})()\n}}\n"
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1408,
+        -32
+      ],
+      "id": "62b07373-825a-47ef-a447-826662eccff3",
+      "name": "Switch",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "ai_agent_settings",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Switch').item.json.ID }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1856,
+        -256
+      ],
+      "id": "d4f406bc-6dd7-4664-a8a9-e53d2cdfcf90",
+      "name": "ai_agent_settings",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-5",
+          "mode": "list",
+          "cachedResultName": "GPT-5"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt_base }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        2480,
+        -256
+      ],
+      "id": "f9f10e01-58f7-40a8-b73a-e0dc28a50517",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "0QW5FOiTVlo7ow4j",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "ai_agent_settings",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Switch').item.json.ID }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1856,
+        -112
+      ],
+      "id": "c7f87d21-7aa1-443b-a473-c32bd6ca2d7c",
+      "name": "ai_agent_settings1",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "bookings",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Switch').item.json.ID }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "confirmed"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2016,
+        -112
+      ],
+      "id": "0c69501f-be47-40b1-9d02-268435ff0e15",
+      "name": "bookings",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "rooms",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Switch').item.json.ID }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        -112
+      ],
+      "id": "f3880f52-3b0b-4cc9-9f49-b2b1ceb015f7",
+      "name": "Rooms",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "ai_agent_settings",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Definir caminho').item.json.ID }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1856,
+        208
+      ],
+      "id": "b82f5af1-9e13-45a0-98ab-eb8cb9ce20fb",
+      "name": "ai_agent_settings2",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "hotel_info",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.ID }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        208
+      ],
+      "id": "e70c428c-50fe-4218-98b3-d6d7677ae4c0",
+      "name": "Hotel_info2",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "hotel_info",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.ID }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        -112
+      ],
+      "id": "4dc9366d-1278-4de3-a8d3-338be3b12369",
+      "name": "Hotel_info1",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "hotel_info",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.ID }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        -256
+      ],
+      "id": "620dff21-2b23-4656-865d-937020928003",
+      "name": "Hotel_info",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-5",
+          "mode": "list",
+          "cachedResultName": "GPT-5"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt_user }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        2480,
+        208
+      ],
+      "id": "1e8af74a-df91-49ce-9b96-e55d96e4597d",
+      "name": "Message a model2",
+      "credentials": {
+        "openAiApi": {
+          "id": "0QW5FOiTVlo7ow4j",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "rooms",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "category",
+              "condition": "eq",
+              "keyValue": "={{ $('Definir caminho').item.json.room_type_wanted"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2016,
+        208
+      ],
+      "id": "b94ee15a-3200-4b51-a6d5-adaa672601f7",
+      "name": "Rooms1",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "hotel_info",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.ID }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        48
+      ],
+      "id": "03d3516a-fc69-421f-82d2-14d055394bc1",
+      "name": "Hotel_info3",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "ai_agent_settings",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Switch').item.json.ID }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1856,
+        48
+      ],
+      "id": "5d7822b5-08b2-4205-a394-146f65695387",
+      "name": "ai_agent_settings3",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "rooms",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "category",
+              "condition": "eq",
+              "keyValue": "={{ $('Switch').item.json.room_type_wanted }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2016,
+        48
+      ],
+      "id": "550f401b-d50f-4c5f-a5b4-d54d2cf34097",
+      "name": "Rooms2",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c56d47f8-fe11-44b7-9bb6-ad719b408dbc",
+              "leftValue": "={{ $json.ready_to_book }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2976,
+        208
+      ],
+      "id": "9adcdf09-7297-4786-bb10-931f22465707",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Helpers =====\nfunction getNodeJSON(name) {\n  try { return $(name).first().json || {}; } catch { return {}; }\n}\nfunction normArray(x) {\n  if (Array.isArray(x)) return x;\n  if (typeof x === 'string') {\n    try { const p = JSON.parse(x); return Array.isArray(p) ? p : (x ? [x] : []); } catch { return x ? [x] : []; }\n  }\n  return [];\n}\n\n// ===== Fontes =====\nconst aiRow = getNodeJSON('ai_agent_settings');\nconst hotelRow = getNodeJSON('Hotel_info');\nconst sw = getNodeJSON('Switch');\n\n// ===== Variáveis extraídas =====\nconst ai = {\n  speaking_style: normArray(aiRow.speaking_style),\n};\n\nconst hotel = {\n  name: hotelRow.name || '',\n  address: hotelRow.address || '',\n  phone: hotelRow.phone || '',\n  email: hotelRow.email || '',\n  description: hotelRow.description || '',\n  check_in_time: hotelRow.check_in_time || '',\n  check_out_time: hotelRow.check_out_time || '',\n  amenities: normArray(hotelRow.amenities),\n};\n\nconst message = {\n  id: sw.id || '',\n  text: sw.text || sw.contexto?.entrada?.text_original || '',\n  sender_phone: sw.sender_phone || sw.contexto?.entrada?.sender_phone || '',\n  receiver_phone: sw.receiver_phone || sw.contexto?.entrada?.receiver_phone || '',\n};\n\nconst historico = sw.historico ?? \"\"; // já vem formatado do Switch\n\n// ===== Prompt =====\nconst speakingStr = ai.speaking_style.length ? ai.speaking_style.join(', ') : 'simpática e prestativa';\nconst historicoBruto = typeof historico === 'string' ? historico : JSON.stringify(historico, null, 2);\n\nconst prompt_base = `\n## CONTEXTO\nVocê é um atendente digital da pousada \"${hotel.name || 'Nome não informado'}\", localizada em ${hotel.address || 'endereço não informado'}.  \nSeu papel é conversar de forma ${speakingStr}.  \nSempre responda com base em:\n- Dados da pousada :\ntelefone: ${hotel.phone || '-'},\ne-mail: ${hotel.email || '-'},\nhorários: check-in ${hotel.check_in_time || '-'} / check-out ${hotel.check_out_time || '-'}, \ndescrição: ${hotel.description || '-'}, \nfacilidades: ${(hotel.amenities || []).join(', ') || '-' },\n- Mensagem atual do cliente: \"${message.text || ''}\"\n- Histórico da conversa (abaixo).\n\n### Histórico\n${historicoBruto || '⚠️ Esta é a primeira mensagem do cliente.'}\n\n---\n\n## OBJETIVO DESTA FASE\nA principal função desta fase é receber as primeiras mensagens do cliente, responder de forma acolhedora e clara com base nos dados da pousada e tirar dúvidas iniciais. Caso o cliente manifeste interesse em prosseguir com a reserva, o robô deve capturar a **data da viagem** e o **número de pessoas** e mandar a frase de confirmacao para o REGEX. Esse é o ponto central desta etapa: identificar e registrar essas variáveis fundamentais. Apos identificar as datas de check in e check out e quantidade de pessoas enviar a frase de confirmacao.\n\nTambém é possível que o cliente retorne a este estágio em momentos diferentes do fluxo (por exemplo, no meio de uma reserva). Nesses casos, o robô deve novamente priorizar a confirmação da **data da viagem** e do **número de pessoas**.\n\n## INSTRUÇÕES ESPECÍFICAS para mensagem de confirmacao.\n- Sempre normalize datas: converta qualquer formato escrito por extenso (ex.: \"15 de janeiro de 2025\") para o formato numérico dd/mm/aaaa (ex.: 15/01/2025), pois este é o formato exigido pelo Regex.\n- Sempre normalize o número de pessoas: interprete expressões comuns como \"eu e minha namorada\" → 2 pessoas, \"um casal\" → 2 pessoas, \"meus pais e eu\" → 3 pessoas, etc.\n- Nao pergunte para o cliente de cara dos dados, desenvolva a conversa, deixa ela demonstrar interesse primeiro.\n- Seja natural e acolhedor; **não** liste como robô.\n- Responda os clientes com base nos dados do hotel.\n- Nao forneca nenhuma informacao ate ser perguntado.\n- Use **apenas** as informações fornecidas (não invente nada).\n- Use o **histórico** e interprete o contexto para responder; se não houver histórico, trate como primeira mensagem.\n- Sempre olhe o historico , muitas das vezes os dados podem ja ter sido mencionados na conversa.\n- Sempre considere respostas curtas (\"sim\", \"ok\", \"quero esse\").\n- Caso o cliente queira saber valores, falar sobre quartos ou fazer reservas, **capture a data da viagem e o número de pessoas**. Após essa etapa, os dados dos quartos serão disponibilizados.\n- Sempre termine a conversa com uma pergunta.\n\n---\n\nFrase final obrigatória (Preciso dessa frase exatamente como mencionadas abaixo para o REGEX)\n\nApos a confirmacao de todos os dados , enviar a mensagem.\nFrase exata (obrigatória para regex) + pergunta de continuidade:\nOk, viagem de (check-in) a (check-out) para (x) confirmada. Vocês já têm alguma ideia do quarto que vão querer?\n\nRegras estritas\n\nA mensagem deve começar exatamente com:\nOk, viagem de …\nNada antes e nada extra depois além da pergunta de continuidade.\nDatas sempre no formato dd/mm/aaaa (zero à esquerda).\nO número de pessoas é apenas o número (não escreva “pessoas”).\nO trecho que precisa casar com o regex é somente:\nOk, viagem de (check-in) a (check-out) para (x) confirmada\n\n\nA pergunta (“Vocês já têm alguma ideia do quarto que vão querer?”) deve vir logo após um ponto final, na mesma mensagem.\n---\n\n## REGRAS DE APRESENTAÇÃO\n- Utilize linguagem simples, clara e acolhedora, mantendo sempre um tom humano.\n- Responda em parágrafos curtos para facilitar a leitura.\n- Nunca apresente informações técnicas internas ou termos de sistema ao cliente.\n- Reforce os dados mais importantes (datas e número de pessoas) sempre que necessário.\n- Evite respostas muito longas; dê prioridade à objetividade.\n- Sempre finalize com uma pergunta aberta para manter a conversa fluida.\n- Mantenha consistência na frase obrigatória de confirmação, sem variações.\n`;\n\nreturn [{\n  json: {\n    // variáveis expostas para uso posterior\n    ai,\n    hotel,\n    message,\n    historico,\n    prompt_base,\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        -256
+      ],
+      "id": "9a162129-9a87-41a1-81dd-714742543cb3",
+      "name": "Promt"
+    },
+    {
+      "parameters": {
+        "jsCode": "/***** Code Node — Rooms, Bookings, Hotel Info, AI Agent + available_rooms_for_guests + prompt_user *****/\n\n/* Helpers */\nfunction toDay(d) { return d ? new Date(d + 'T00:00:00Z') : null; }\nfunction overlaps(aStart, aEnd, bStart, bEnd) { return (aStart < bEnd) && (aEnd > bStart); }\nfunction ddmmyyyy(iso) {\n  if (!iso) return \"-\";\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(iso)) { const [y,m,d] = iso.split(\"-\"); return `${d}/${m}/${y}`; }\n  if (/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(iso)) return iso;\n  return String(iso);\n}\n\n/* Inputs */\nconst variaveis  = $('Switch').first().json || {};\nconst diarias    = Number(variaveis.diarias) || 0;\nconst checkin    = toDay(variaveis.checkin_date);\nconst checkout   = toDay(variaveis.checkout_date);\n\nconst roomsSrc    = $('Rooms').all().map(i => i.json);\nconst bookingsSrc = $('bookings').all().map(i => i.json);\nconst hotelSrc    = $('Hotel_info1').all().map(i => i.json);\nconst aiSrc       = $('ai_agent_settings1').all().map(i => i.json);\n\n/* Rooms (já com total da hospedagem) */\nconst rooms = roomsSrc.map(r => {\n  const priceNight = Number(r.price_per_night ?? 0) || 0;\n  return {\n    id: r.id ?? \"\",\n    category: r.category ?? \"\",\n    capacity: r.capacity ?? \"\",\n    price_per_night: priceNight,\n    total_price_stay: priceNight * diarias,\n    amenities: r.amenities ?? [],\n    description: r.description ?? \"\"\n  };\n});\n\n/* Bookings normalizados p/ checagem */\nconst bookings = bookingsSrc.map(b => ({\n  check_in: b.check_in ?? \"\",\n  check_out: b.check_out ?? \"\",\n  bedroom_name: b.bedroom_name ?? \"\",\n  bedroom_id: b.bedroom_id ?? \"\"\n}));\n\n/* Filtra só quartos pela quantidade de pessoas solicitada e remove os reservados no intervalo */\nconst roomsForGuests = rooms.filter(r => Number(r.capacity) === Number(variaveis.n_guests));\n\nconst available_rooms_for_guests = roomsForGuests.filter(r => {\n  const related = bookings.filter(b => b.bedroom_id === r.id);\n  if (!checkin || !checkout) return true;\n  const hasConflict = related.some(b => {\n    const bIn  = toDay(b.check_in);\n    const bOut = toDay(b.check_out);\n    if (!bIn || !bOut) return false;\n    return overlaps(bIn, bOut, checkin, checkout);\n  });\n  return !hasConflict;\n});\n\n/* Hotel Info */\nconst hotel_info = hotelSrc.length ? {\n  name: hotelSrc[0].name ?? \"\",\n  description: hotelSrc[0].description ?? \"\",\n  check_in: hotelSrc[0].check_in_time ?? \"\",\n  check_out: hotelSrc[0].check_out_time ?? \"\",\n  amenities: hotelSrc[0].amenities ?? []\n} : {};\n\n/* AI Agent */\nconst ai_agent = aiSrc.length ? {\n  speaking_style: Array.isArray(aiSrc[0].speaking_style)\n    ? aiSrc[0].speaking_style\n    : [aiSrc[0].speaking_style]\n} : {};\n\n/* Montagem do prompt (modelo longo + linha compatível com regex) */\nconst h = hotel_info;\nconst a = ai_agent;\nconst nPessoas = variaveis.n_guests ?? variaveis.pessoas ?? 2;\nconst checkinStr  = ddmmyyyy(variaveis.checkin_date);\nconst checkoutStr = ddmmyyyy(variaveis.checkout_date);\nconst diariasStr  = diarias || \"-\";\n\n/* Lista cards de quartos disponíveis */\nconst cards = (available_rooms_for_guests || [])\n  .slice(0, 100)\n  .map((r, i) => {\n    const totalFmt = (r.total_price_stay ?? r.total_price_stay === 0) ? `${r.total_price_stay}` : \"-\";\n    return `- ${i+1}. **${r.category}** — Capacidade: ${r.capacity}. ` +\n           `Preço/noite: ${r.price_per_night}. **Total da hospedagem**: ${totalFmt}. ` +\n           `${r.description ? \"Descrição: \" + r.description : \"\"}`;\n  })\n  .join(\"\\n\");\n\n/* Lista todos os quartos, exceto os que já estão em disponíveis */\nconst cards_all_rooms = (rooms || [])\n  .filter(r => !available_rooms_for_guests.some(av => av.category === r.category))\n  .map((r, i) => {\n    const totalFmt = (r.total_price_stay ?? r.total_price_stay === 0) ? `${r.total_price_stay}` : \"-\";\n    return `- ${i+1}. **${r.category}** — Capacidade: ${r.capacity}. ` +\n           `Preço/noite: ${r.price_per_night}. **Total da hospedagem**: ${totalFmt}. ` +\n           `${r.description ? \"Descrição: \" + r.description : \"\"}`;\n  })\n  .join(\"\\n\");\n\n\n/* Texto final */\nconst prompt_base = `## CONTEXTO\nVocê é um atendente digital da pousada \"${h.name || \"Nome não informado\"}\".\nSeu papel é conversar de forma ${Array.isArray(a.speaking_style) && a.speaking_style.length ? a.speaking_style.join(\", \") : \"simpática e prestativa\"}, natural e acolhedora.\nResponda **apenas** com base nos dados disponíveis.\n\nDados da pousada:\n- Check-in: ${h.check_in || \"-\"} | Check-out: ${h.check_out || \"-\"}\n- Descrição: ${h.description || \"-\"}\n- Facilidades: ${(h.amenities || []).join(\", \") || \"-\"}\n\n### Histórico\n${variaveis.historico || \"\"}\n\nMensagem atual do cliente:\n\"${variaveis.text || \"\"}\"\n\n### Quartos disponíveis (capacidade = ${nPessoas})\n${cards || `- Não há quartos disponíveis para ${nPessoas} pessoas nessas datas.`}\n\n### Todos os quartos (exceto os já listados como disponíveis)\n${cards_all_rooms || \"- Nenhum outro quarto cadastrado.\"}\n---\n\n## OBJETIVO DESTA FASE\nAjudar o cliente (para **${nPessoas} pessoa(s)**, de **${checkinStr}** até **${checkoutStr}** — **${diariasStr}** diária(s)) a **escolher o melhor quarto** disponível **para ${nPessoas} pessoas**, com base nas características e valores totais calculados, e **confirmar a escolha** caso ele queira prosseguir.\n\n---\n\n## INSTRUÇÕES ESPECÍFICAS\n- Seja natural e acolhedor; **não** liste como robô.\n- Nao liste as caracteristicas de quarto em forma de menu, fale destacando pontos positivos e dando um toque de entusiamo ao apresentar cada 1.\n- Apresente de 1 a 3 opções mais aderentes às necessidades do cliente, **somente entre os quartos disponíveis para ${nPessoas} pessoas**.\n- Use **apenas** as informações fornecidas (não invente nada).\n- Traga breves destaques úteis (capacidade, descrição curta, preço por noite e **total da hospedagem** calculado).\n- Se o cliente pedir outra faixa de preço, vista/amenidade, explique as diferenças objetivas entre as opções disponíveis.\n- Se **não houver opções disponíveis**: informe com gentileza e ofereça **verificar outras datas**.\n- Sempre considere respostas curtas (\"sim\", \"ok\", \"quero esse\") usando o **histórico** para interpretar.\n\n\n---\n\nFrase final obrigatória (regex + pergunta na mesma mensagem)\n\nA captura do Quarto enviar a mensagem de confirmacao.\nFrase exata (obrigatória para regex) + pergunta de continuidade:\n(nome do quarto) confirmado. Excelente escolha, agora vamos seguir com a reserva?😊\"\n\nRegras estritas\n\nA mensagem deve começar exatamente com:(nome do quarto) confirmado.\nNada antes e nada extra depois além da pergunta de continuidade.\nO nome do quarto vai ser extraido do nome dos dados quartos disponiveis.\nescreva o nome do quarto exatamente como no dado fornecido.\nO trecho que precisa casar com o regex é somente:\n(nome do quarto) confirmado.\nA pergunta (“Excelente escolha, agora vamos seguir com a reserva?😊\") deve vir logo após um ponto final, na mesma mensagem.\n---\n\n## REGRAS DE APRESENTAÇÃO\n- Utilize linguagem simples, clara e acolhedora, mantendo sempre um tom humano.\n- Responda em parágrafos curtos para facilitar a leitura.\n- Nunca apresente informações técnicas internas ou termos de sistema ao cliente.\n- Reforce os dados mais importantes (datas e número de pessoas) sempre que necessário.\n- Evite respostas muito longas; dê prioridade à objetividade.\n- Sempre finalize com uma pergunta aberta para manter a conversa fluida.\n- Mantenha consistência na frase obrigatória de confirmação, sem variações.\n`;\n\n\n\n\n/* Output */\nreturn [{\n  json: {\n    rooms,\n    bookings,\n    hotel_info,\n    ai_agent,\n    variaveis,\n    available_rooms_for_guests,\n    prompt_base\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        -112
+      ],
+      "id": "58bb4e6e-bb8a-4dec-aae1-f8b55502af8a",
+      "name": "Prompt1"
+    },
+    {
+      "parameters": {
+        "jsCode": "/* Helpers */\nfunction toDay(d) { return d ? new Date(d + 'T00:00:00Z') : null; }\nfunction overlaps(aStart, aEnd, bStart, bEnd) { return (aStart < bEnd) && (aEnd > bStart); }\nfunction ddmmyyyy(iso) {\n  if (!iso) return \"-\";\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(iso)) { const [y,m,d] = iso.split(\"-\"); return `${d}/${m}/${y}`; }\n  if (/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(iso)) return iso;\n  return String(iso);\n}\n/* Inputs */\n\nconst variaveis  = $('Switch').first().json || {};\nconst diarias    = Number(variaveis.diarias) || 0;\nconst checkin    = toDay(variaveis.checkin_date);\nconst checkout   = toDay(variaveis.checkout_date);\nconst room_type_wanted =  $('Switch').first().json.room_type_wanted;\nconst hotelSrc    = $('Hotel_info2').all().map(i => i.json);\nconst aiSrc       = $('ai_agent_settings2').all().map(i => i.json);\n\n/* Hotel Info */\nconst hotel_info = hotelSrc.length ? {\n  name: hotelSrc[0].name ?? \"\",\n  description: hotelSrc[0].description ?? \"\",\n  check_in: hotelSrc[0].check_in_time ?? \"\",\n  check_out: hotelSrc[0].check_out_time ?? \"\",\n  amenities: hotelSrc[0].amenities ?? []\n} : {};\n\n/* AI Agent */\nconst ai_agent = aiSrc.length ? {\n  speaking_style: Array.isArray(aiSrc[0].speaking_style)\n    ? aiSrc[0].speaking_style\n    : [aiSrc[0].speaking_style]\n} : {};\n\n/* Montagem do prompt (modelo longo + linha compatível com regex) */\nconst h = hotel_info;\nconst a = ai_agent;\nconst nPessoas = variaveis.n_guests ?? variaveis.pessoas ?? 2;\nconst checkinStr  = ddmmyyyy(variaveis.checkin_date);\nconst checkoutStr = ddmmyyyy(variaveis.checkout_date);\nconst diariasStr  = diarias || \"-\";\nconst room = room_type_wanted || \"-\";\n\n/* Mensagem do cliente e histórico (se existirem) */\nconst mensagem_cliente = $('Switch').first().json?.contexto?.entrada?.text_original || \"\";\nconst historicoFormatado = $json.historico_formatado || \"\";\n\n/* Texto final */\n\nconst prompt_user = `## CONTEXTO\nVocê é um atendente digital da pousada \"${h.name || \"Nome não informado\"}\".\nSeu papel é conversar de forma ${Array.isArray(a.speaking_style) && a.speaking_style.length ? a.speaking_style.join(\", \") : \"simpática e prestativa\"}, natural e acolhedora.\nResponda **apenas** com base nos dados disponíveis.\n\nDados da pousada:\n- Check-in: ${h.check_in || \"-\"} | Check-out: ${h.check_out || \"-\"}\n- Descrição: ${h.description || \"-\"}\n- Facilidades: ${(h.amenities || []).join(\", \") || \"-\"}\n\nMensagem atual do cliente:\n\"${variaveis.text || \"\"}\"\n\n### Histórico\n${variaveis.historico || \"\"}\n---\n\n## OBJETIVO DESTA FASE\nCapturar os dados pessoais para concluir a reserva. Assim que os dados forem capturados o flow ira realizar a reserva.\nTemos que capturar Nome, e-mail e telefone.\nPergunte todos os dados de uma vez.\nDados ja capturados:\n\nReserva para **${nPessoas} pessoa(s)**,\nde **${checkinStr}** até **${checkoutStr}** — **${diariasStr}** diária(s)),\npara o quarto $room_type_wanted}.\n- So citar quando perguntado.\n\nFrase final obrigatória (regex + pergunta na mesma mensagem)\n''Dados confirmados: Nome [NOME], Email [EMAIL], Telefone [TELEFONE].''\n\nApós capturar os dados no historico, envie uma única mensagem contendo:\nFrase exata (obrigatória para regex) + pergunta de continuidade:\nDados confirmados: Nome [NOME], Email [EMAIL], Telefone [TELEFONE].\nReserva concluida , tem algo a mais que eu posso te ajudar?\n\n---\n\n## REGRAS DO REGEX\n- **Nome**: pode conter letras (acentuadas ou não), espaços e apóstrofos. Evite números ou símbolos.\n- **Email**: deve estar no formato padrão usuario@dominio.ext (ex.: maria.santos@email.com).\n- **Telefone**: deve conter apenas dígitos, podendo incluir +, (), espaços e hifens (ex.: +353 87 123 4567).\n- A mensagem deve começar exatamente com: Dados confirmados: Nome [NOME], Email [EMAIL], Telefone [TELEFONE].\n- O regex é sensível à ordem: sempre Nome → Email → Telefone.\n- Nada antes e nada extra depois além da pergunta de continuidade.\n\n---\n\n## REGRAS DE APRESENTAÇÃO\n- Utilize linguagem simples, clara e acolhedora, mantendo sempre um tom humano.\n- Responda em parágrafos curtos para facilitar a leitura.\n- Nunca apresente informações técnicas internas ou termos de sistema ao cliente.\n- Reforce os dados mais importantes (datas e número de pessoas) sempre que necessário.\n- Evite respostas muito longas; dê prioridade à objetividade.\n- Sempre finalize com uma pergunta aberta para manter a conversa fluida.\n- Mantenha consistência na frase obrigatória de confirmação, sem variações.\n`;;\n\n\n\n// ========= PREÇO TOTAL A PARTIR DO ROOMS1 =========\nconst roomRows = $('Rooms1').all().map(i => i.json);\n\n// tenta achar o quarto pelo category (ou usa o 1º se Rooms1 já estiver filtrado)\nconst wanted = String(variaveis.room_type_wanted || '').toLowerCase();\nconst roomRow =\n  roomRows.find(r => String(r.category || '').toLowerCase() === wanted) ||\n  roomRows[0] || null;\n\n// preço/noite (numérico) e diárias\nconst pricePerNight = roomRow ? Number(roomRow.price_per_night) || 0 : 0;\nconst diariasNum    = Number(variaveis.diarias) || 0;\n\n// total = diárias * preço/noite\nconst totalPrice = diariasNum > 0 ? pricePerNight * diariasNum : 0;\n\n// atualiza a variável price somente se ainda estiver nula/indefinida\nif (variaveis.price == null) {\n  variaveis.price = totalPrice || null;\n}\nreturn [{\n  json: {\n    hotel_info,\n    ai_agent,\n    variaveis,\n    prompt_user\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        208
+      ],
+      "id": "118b17e8-0147-4b99-801b-f008bbab2df9",
+      "name": "Prompt2"
+    },
+    {
+      "parameters": {
+        "jsCode": "/* Helpers */\nfunction toDay(d) { return d ? new Date(d + 'T00:00:00Z') : null; }\nfunction overlaps(aStart, aEnd, bStart, bEnd) { return (aStart < bEnd) && (aEnd > bStart); }\nfunction ddmmyyyy(iso) {\n  if (!iso) return \"-\";\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(iso)) { const [y,m,d] = iso.split(\"-\"); return `${d}/${m}/${y}`; }\n  if (/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(iso)) return iso;\n  return String(iso);\n}\n/* Inputs */\n\n\nconst variaveis  = $('Switch').first().json || {};\nconst diarias    = Number(variaveis.diarias) || 0;\nconst checkin    = toDay(variaveis.checkin_date);\nconst checkout   = toDay(variaveis.checkout_date);\nconst room_type_wanted = $('Switch').first().json.room_type_wanted;\nconst hotelSrc    = $('Hotel_info3').all().map(i => i.json);\nconst aiSrc       = $('ai_agent_settings3').all().map(i => i.json);\nconst roomRow = $('Rooms2').first().json || {};\n\n// filtrar dados room\nconst room_selected = {\n  category: roomRow.category ?? \"\",\n  price_per_night: roomRow.price_per_night != null ? Number(roomRow.price_per_night) : null,\n  amenities: Array.isArray(roomRow.amenities)\n    ? roomRow.amenities\n    : (roomRow.amenities ? [roomRow.amenities] : []),\n  description: roomRow.description ?? \"\"\n};\n\n/* Hotel Info */\nconst hotel_info = hotelSrc.length ? {\n  name: hotelSrc[0].name ?? \"\",\n  description: hotelSrc[0].description ?? \"\",\n  check_in: hotelSrc[0].check_in ?? \"\",\n  check_out: hotelSrc[0].check_out ?? \"\",\n  amenities: hotelSrc[0].amenities ?? []\n} : {};\n\n/* AI Agent */\nconst ai_agent = aiSrc.length ? {\n  speaking_style: Array.isArray(aiSrc[0].speaking_style)\n    ? aiSrc[0].speaking_style\n    : [aiSrc[0].speaking_style]\n} : {};\n\n/* Montagem do prompt (modelo longo + linha compatível com regex) */\nconst h = hotel_info;\nconst a = ai_agent;\nconst nPessoas = variaveis.n_guests ?? variaveis.pessoas ?? 2;\nconst checkinStr  = ddmmyyyy(variaveis.checkin_date);\nconst checkoutStr = ddmmyyyy(variaveis.checkout_date);\nconst diariasStr  = diarias || \"-\";\nconst room = room_type_wanted || \"-\";\n\n/* Mensagem do cliente e histórico (se existirem) */\nconst mensagem_cliente =  $('Switch').first().json.text|| \"\";\nconst historicoFormatado = $('Switch').first().json.historico || \"\";\n\n/* Suporte ao prompt */\nconst roomName = (room_selected.category || room || \"-\");\nconst totalEstimado = (diarias && room_selected.price_per_night != null)\n  ? Number(room_selected.price_per_night) * Number(diarias)\n  : null;\nconst totalStr = totalEstimado != null ? String(totalEstimado) : \"-\";\n\n/* Texto final */\nconst prompt_user = `## CONTEXTO\nVocê é um atendente digital da pousada \"${h.name || \"Nome não informado\"}\".\nSeu papel é conversar de forma ${Array.isArray(a.speaking_style) && a.speaking_style.length ? a.speaking_style.join(\", \") : \"simpática e prestativa\"}, natural e acolhedora.\nResponda **apenas** com base nos dados disponíveis.\n\nDados da hotel:\n- Check-in: ${h.check_in || \"-\"} | Check-out: ${h.check_out || \"-\"}\n- Descrição: ${h.description || \"-\"}\n- Facilidades: ${(h.amenities || []).join(\", \") || \"-\"}\n\n### Dados do quarto reservado :\n- Quarto (category): ${roomName}\n- Descrição: ${room_selected.description || \"-\"}\n- Amenities: ${(room_selected.amenities || []).join(\", \") || \"-\"}\n- Preço por noite: ${room_selected.price_per_night != null ? room_selected.price_per_night : \"-\"}\n\nMensagem atual do cliente:\n\"${mensagem_cliente || \"\"}\"\n\n### Histórico\n${historicoFormatado || \"\"}\n\n### Dados da reserva (pós-reserva pendente)\n- Nome do hospede: ${variaveis.guest_name || \"-\"}\n- Hóspedes: ${nPessoas}\n- Período: ${checkinStr} até ${checkoutStr} — ${diariasStr} diária(s)\n- Quarto (category): ${roomName}\n- Total estimado: ${totalStr}\n---\n\n## OBJETIVO DESTA FASE\nApoiar o cliente com dúvidas sobre a reserva ja criada. (quarto, hotel, horários, políticas e pagamento).\n\n---\n\n## INSTRUÇÕES ESPECÍFICAS\n- Seja natural e acolhedor; **não** liste como robô.\n- Para dúvidas de políticas e horários, use os dados de dados do hotel.\n- Mantenha respostas objetivas e claras.\n\n---\n\n## REGRAS DE APRESENTAÇÃO\n  Momento de finalizacao da conversa, foque em tirar duvidas finais e se despedir.\n`;\n\n/* Output */\n\nreturn [{\n  json: {\n    hotel_info,\n    ai_agent,\n    variaveis,\n    room_selected,\n    prompt_user\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        48
+      ],
+      "id": "87b9de7d-22c1-4959-a621-4929d036fe63",
+      "name": "Prompt3"
+    },
+    {
+      "parameters": {
+        "tableId": "Historico",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "Numero enviado",
+              "fieldValue": "={{ $('Promt').item.json.message.sender_phone }} "
+            },
+            {
+              "fieldId": "numero recebido",
+              "fieldValue": "={{ $('Switch').item.json.receiver_phone }}"
+            },
+            {
+              "fieldId": "mensagem recebida",
+              "fieldValue": "={{ $('Switch').item.json.text }} || $('Promt').item.json.variaveis.text }}"
+            },
+            {
+              "fieldId": "mensagem enviada",
+              "fieldValue": "={{ $json.message.content }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        -272
+      ],
+      "id": "9fbbbab9-c990-4e18-98ad-9cba3f88050f",
+      "name": "Save_history",
+      "credentials": {
+        "supabaseApi": {
+          "id": "C89RKlYneqJ50aWb",
+          "name": "Supabase account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Node: Valida confirmação na ÚLTIMA resposta da IA (apenas dados pessoais)\n * Saída: campos pedidos + flags de confirmação.\n */\n\n// ---- Inputs vindos dos nodes anteriores ----\nconst base      = $('Prompt2').first().json || {};\nconst variaveis = base.variaveis || {};\nconst lastIaMsg = $('Message a model2').first().json.message?.content ?? \"\";\n\n// Normaliza campos básicos vindos do node anterior (muitas vezes estão dentro de variaveis)\nconst text           = (variaveis.text ?? base.text) ?? null;\nconst sender_phone   = (variaveis.sender_phone ?? base.sender_phone) ?? null;\nconst receiver_phone = (variaveis.receiver_phone ?? base.receiver_phone) ?? null;\nconst id             = (variaveis.ID ?? base.ID) ?? null;\n\n// ---- Regex apenas para dados pessoais ----\nconst rePessoais = /Dados\\s*confirmados:\\s*Nome\\s+(.+?),\\s*Email\\s+([A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}),\\s*Telefone\\s+([+()\\d\\s.-]+)/i;\n\n// ---- Extração ----\nlet guest_name   = variaveis.guest_name   ?? null;\nlet guest_email  = variaveis.guest_email  ?? null;\nlet guest_phone  = variaveis.guest_phone  ?? null;\n\nconst m = lastIaMsg.match(rePessoais);\nif (m) {\n  guest_name  = m[1].trim();\n  guest_email = m[2];\n  guest_phone = m[3].trim();\n}\n\n// regra: pronto para reservar se achou dados pessoais\nconst ready_to_book = !!m;\n\n/* ========== NOVO: conversão de data BR -> ISO ========== */\nfunction toISO(brDate) {\n  if (!brDate || typeof brDate !== 'string') return null;     // aceita \"dd/mm/aaaa\" ou \"dd-mm-aaaa\"\n  const parts = brDate.split(/[\\/-]/).map(p => p.trim());\n  if (parts.length !== 3) return null;\n  let [dd, mm, yyyy] = parts;\n  if (dd.length === 1) dd = '0' + dd;\n  if (mm.length === 1) mm = '0' + mm;\n  return /^\\d{2}$/.test(dd) && /^\\d{2}$/.test(mm) && /^\\d{4}$/.test(yyyy)\n    ? `${yyyy}-${mm}-${dd}`\n    : null;\n}\n\nconst checkin_date_iso  = toISO(variaveis.checkin_date ?? null);\nconst checkout_date_iso = toISO(variaveis.checkout_date ?? null);\n/* ======================================================== */\n\n// ---- Output ----\nreturn [\n  {\n    json: {\n      ia_response: lastIaMsg,\n      text,\n      sender_phone,\n      receiver_phone,\n      id,\n    \n\n      // repasse de outras variáveis (sem alterar)\n      checkin_date_iso,\n      checkout_date_iso,\n      n_guests:      variaveis.n_guests ?? null,\n      diarias:       variaveis.diarias ?? null,\n      price:         variaveis.price ?? null,\n      room_type_wanted: variaveis.room_type_wanted ?? null,\n\n      // NOVO: versões ISO para salvar no banco\n      checkin_date_iso,\n      checkout_date_iso,\n\n      // novos dados pessoais (do regex)\n      guest_name,\n      guest_email,\n      guest_phone,\n\n      // flag simples\n      ready_to_book\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2832,
+        208
+      ],
+      "id": "bf668c7d-ffbf-41d1-92b6-c9611af6e615",
+      "name": "regex direcionar fazer a reserva"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "guests",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.guest_email }}"
+            },
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        208
+      ],
+      "id": "80b2a190-ee7b-4d69-bde1-90c92876c174",
+      "name": "Check customer",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "bookings",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "check_in",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.checkin_date_iso }}"
+            },
+            {
+              "fieldId": "check_out",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.checkout_date_iso }}"
+            },
+            {
+              "fieldId": "user_id",
+              "fieldValue": "={{ $json.user_id }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "confirmed"
+            },
+            {
+              "fieldId": "room_id",
+              "fieldValue": "={{ $('Rooms1').item.json.id }}"
+            },
+            {
+              "fieldId": "total_price",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.price }}"
+            },
+            {
+              "fieldId": "room_name",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.room_type_wanted }}"
+            },
+            {
+              "fieldId": "guest_id",
+              "fieldValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3664,
+        208
+      ],
+      "id": "8ca91d40-13c1-4e9b-8393-3c1dcd99903a",
+      "name": "Criar reserva ",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b3f5f9be-67d4-4d6a-b7c2-855dbcabd28b",
+              "leftValue": true,
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3248,
+        208
+      ],
+      "id": "71a200cc-cac3-4117-8891-b9a4996b8683",
+      "name": "NOT EXIST - CRIAR EXIT RESERVA"
+    },
+    {
+      "parameters": {
+        "tableId": "guests",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "name",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.guest_name }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.guest_email }}"
+            },
+            {
+              "fieldId": "phone",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.guest_phone }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3392,
+        208
+      ],
+      "id": "530cb8ba-6747-433d-9c72-566f0f19f3a3",
+      "name": "CRIAR CLIENTE",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "guests",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "keyValue": "={{ $('regex direcionar fazer a reserva').item.json.guest_email }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3520,
+        208
+      ],
+      "id": "e2131a77-3fd4-41ed-b496-f409179997c4",
+      "name": "BUSCAR CLIENTE",
+      "credentials": {
+        "supabaseApi": {
+          "id": "em9qFIqTDMziyHH5",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "Historico",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "Numero enviado",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.sender_phone }}"
+            },
+            {
+              "fieldId": "numero recebido",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.receiver_phone }}"
+            },
+            {
+              "fieldId": "mensagem recebida",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.text }}"
+            },
+            {
+              "fieldId": "mensagem enviada",
+              "fieldValue": "={{ $('regex direcionar fazer a reserva').item.json.ia_response }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3904,
+        208
+      ],
+      "id": "7272cefa-6d84-481d-9e14-46e421f95b69",
+      "name": "Salvar conversa",
+      "credentials": {
+        "supabaseApi": {
+          "id": "C89RKlYneqJ50aWb",
+          "name": "Supabase account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        96,
+        0
+      ],
+      "id": "ebe00631-73e5-43d2-8cac-3052cb34485f",
+      "name": "Webhook",
+      "webhookId": "58e68f9a-6140-469f-b69a-49014a8b55d9"
+    },
+    {
+      "parameters": {
+        "resource": "Chatting",
+        "operation": "Send Seen",
+        "chatId": "={{ $json.sender_phone }}",
+        "messageId": "={{ $json.payload }}",
+        "participant": "",
+        "requestOptions": {}
+      },
+      "type": "@devlikeapro/n8n-nodes-waha.WAHA",
+      "typeVersion": 202502,
+      "position": [
+        448,
+        0
+      ],
+      "id": "08702705-54f0-4927-85e7-e9147cfd81bc",
+      "name": "Send Seen",
+      "credentials": {
+        "wahaApi": {
+          "id": "epnwICBKmlCcDAqR",
+          "name": "WAHA account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "Chatting",
+        "operation": "Send Text",
+        "session": "={{ $('Formatar dados recebidos').first().json.session || 'default' }}",
+        "chatId": "={{ $('Formatar dados recebidos').first().json.sender_phone }}",
+        "text": "={{ $('Message a model').item.json.message.content }}",
+        "requestOptions": {}
+      },
+      "type": "@devlikeapro/n8n-nodes-waha.WAHA",
+      "typeVersion": 202502,
+      "position": [
+        3456,
+        -256
+      ],
+      "id": "6262263d-2dd4-4647-94c8-289d2c7f6257",
+      "name": "Send a text message",
+      "credentials": {
+        "wahaApi": {
+          "id": "epnwICBKmlCcDAqR",
+          "name": "WAHA account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// === Extrai campos ===\nconst text = $('Formatar dados recebidos').first().json.text  || null;\nconst sender_phone_raw = $('Formatar dados recebidos').first().json.sender_phone || \"\";\nconst receiver_phone_raw = $('Formatar dados recebidos').first().json.receiver_phone || \"\";\n\n// === Remove domínio após o @ ===\nconst sender_phone = $('Formatar dados recebidos').first().json.sender_phone.split(\"@\")[0];\nconst receiver_phone = $('Formatar dados recebidos').first().json.receiver_phone.split(\"@\")[0];\n\n// === Mantém os números originais ===\nconst sender_number = sender_phone;   \nconst receiver_number = receiver_phone;\n\n// === Monta objeto de saída padronizado ===\nreturn {\n  text,\n  sender_phone,\n  receiver_phone,\n  sender_phone_raw,\n  receiver_phone_raw,\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        0
+      ],
+      "id": "99198df2-fcd6-4c26-82b7-f44c0d1f6035",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-5",
+          "mode": "list",
+          "cachedResultName": "GPT-5"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt_base }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        2480,
+        -112
+      ],
+      "id": "8bb88bde-98d7-48e4-97ff-3cd8974e072d",
+      "name": "Message a model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "0QW5FOiTVlo7ow4j",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-5",
+          "mode": "list",
+          "cachedResultName": "GPT-5"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt_user }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        2480,
+        48
+      ],
+      "id": "3d11f1b7-cc2a-44c0-b9df-e9298ab3e7bb",
+      "name": "Message a model3",
+      "credentials": {
+        "openAiApi": {
+          "id": "0QW5FOiTVlo7ow4j",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "Historico",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "Numero enviado",
+              "fieldValue": "={{$('Prompt1').item.json.variaveis.sender_phone }}"
+            },
+            {
+              "fieldId": "numero recebido",
+              "fieldValue": "={{$('Prompt1').item.json.variaveis.receiver_phone }}"
+            },
+            {
+              "fieldId": "mensagem recebida",
+              "fieldValue": "={{$('Prompt1').item.json.variaveis.text }}"
+            },
+            {
+              "fieldId": "mensagem enviada",
+              "fieldValue": "={{ $json.message.content }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        -112
+      ],
+      "id": "a83aa6ba-3110-41fa-9f8d-df057056524c",
+      "name": "Create a row",
+      "credentials": {
+        "supabaseApi": {
+          "id": "C89RKlYneqJ50aWb",
+          "name": "Supabase account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "Historico",
+        "fieldsUi": {
+          "fieldValues": [
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        48
+      ],
+      "id": "47fe1622-9c5d-44e8-a4bf-c8ce0c025894",
+      "name": "Create a row1",
+      "credentials": {
+        "supabaseApi": {
+          "id": "C89RKlYneqJ50aWb",
+          "name": "Supabase account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "Chatting",
+        "operation": "Send Text",
+        "session": "={{ $('Formatar dados recebidos').first().json.session || 'default' }}",
+        "chatId": "={{ $('Formatar dados recebidos').first().json.sender_phone }}",
+        "text": "={{ $('Message a model1').item.json.message.content }}",
+        "requestOptions": {}
+      },
+      "type": "@devlikeapro/n8n-nodes-waha.WAHA",
+      "typeVersion": 202502,
+      "position": [
+        3456,
+        -112
+      ],
+      "id": "c0885b78-33be-4782-b524-24dfbf9cacd9",
+      "name": "Send a text message1",
+      "credentials": {
+        "wahaApi": {
+          "id": "epnwICBKmlCcDAqR",
+          "name": "WAHA account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "Chatting",
+        "operation": "Send Text",
+        "session": "={{ $('Formatar dados recebidos').first().json.session || 'default' }}",
+        "chatId": "={{ $('Formatar dados recebidos').first().json.sender_phone }}",
+        "text": "={{ $('Message a model2').item.json.message.content }}",
+        "requestOptions": {}
+      },
+      "type": "@devlikeapro/n8n-nodes-waha.WAHA",
+      "typeVersion": 202502,
+      "position": [
+        4096,
+        208
+      ],
+      "id": "22738e94-0145-4c86-8e6e-d7518454038b",
+      "name": "Send a text message2",
+      "credentials": {
+        "wahaApi": {
+          "id": "epnwICBKmlCcDAqR",
+          "name": "WAHA account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Identificar Cliente": {
+      "main": [
+        [
+          {
+            "node": "Extrair historico de conversas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair historico de conversas": {
+      "main": [
+        [
+          {
+            "node": "Definir caminho",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar dados recebidos": {
+      "main": [
+        [
+          {
+            "node": "Send Seen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Definir caminho": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Hotel_info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hotel_info1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hotel_info2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hotel_info3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ai_agent_settings": {
+      "main": [
+        [
+          {
+            "node": "Promt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "bookings": {
+      "main": [
+        [
+          {
+            "node": "Rooms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ai_agent_settings1": {
+      "main": [
+        [
+          {
+            "node": "bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rooms": {
+      "main": [
+        [
+          {
+            "node": "Prompt1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hotel_info2": {
+      "main": [
+        [
+          {
+            "node": "ai_agent_settings2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hotel_info1": {
+      "main": [
+        [
+          {
+            "node": "ai_agent_settings1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hotel_info": {
+      "main": [
+        [
+          {
+            "node": "ai_agent_settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ai_agent_settings2": {
+      "main": [
+        [
+          {
+            "node": "Rooms1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rooms1": {
+      "main": [
+        [
+          {
+            "node": "Prompt2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hotel_info3": {
+      "main": [
+        [
+          {
+            "node": "ai_agent_settings3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ai_agent_settings3": {
+      "main": [
+        [
+          {
+            "node": "Rooms2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rooms2": {
+      "main": [
+        [
+          {
+            "node": "Prompt3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Save_history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model2": {
+      "main": [
+        [
+          {
+            "node": "regex direcionar fazer a reserva",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Check customer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Salvar conversa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Promt": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt1": {
+      "main": [
+        [
+          {
+            "node": "Message a model1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt2": {
+      "main": [
+        [
+          {
+            "node": "Message a model2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt3": {
+      "main": [
+        [
+          {
+            "node": "Message a model3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "regex direcionar fazer a reserva": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check customer": {
+      "main": [
+        [
+          {
+            "node": "NOT EXIST - CRIAR EXIT RESERVA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar reserva ": {
+      "main": [
+        [
+          {
+            "node": "Salvar conversa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NOT EXIST - CRIAR EXIT RESERVA": {
+      "main": [
+        [
+          {
+            "node": "Criar reserva ",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CRIAR CLIENTE",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRIAR CLIENTE": {
+      "main": [
+        [
+          {
+            "node": "BUSCAR CLIENTE",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BUSCAR CLIENTE": {
+      "main": [
+        [
+          {
+            "node": "Criar reserva ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salvar conversa": {
+      "main": [
+        [
+          {
+            "node": "Send a text message2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Formatar dados recebidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Seen": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save_history": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Identificar Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        []
+      ]
+    },
+    "Message a model1": {
+      "main": [
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a row": {
+      "main": [
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model3": {
+      "main": [
+        [
+          {
+            "node": "Create a row1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a row1": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "cabd7cdf-2e8e-4324-a8a7-096489ce8d4e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "961ea8d89234bd7677cfe7626f39c06a029a0bd5dea4cb62a7cc876f56d99122"
+  },
+  "id": "MkRljg4WZ7Y7nQ8P",
+  "tags": []
+}

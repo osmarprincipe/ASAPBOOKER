@@ -1,0 +1,2 @@
+id,created_at,updated_at,date,category,type,amount,description,user_id
+1556da35-cb6d-4c16-b1f6-24f17536c285,2025-06-23 16:58:14.463009+00,2025-10-01 09:17:23.185282+00,2025-06-23,room_bookings,income,1120,Reserva do hóspede Ryan.,6304b804-453e-4614-be20-aac62a08647d
